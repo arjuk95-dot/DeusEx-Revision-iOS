@@ -12,12 +12,13 @@ class FramePacing(unittest.TestCase):
   s=(ROOT/"DXEngine/Engine.cpp").read_text()
   self.assertIn("IOSFramePacing::EffectiveCap(maxTickRate, IOSFramePacing::Cap())",s)
   self.assertIn("if (!LaunchInfo.dedicatedServer)",s)
- def test_completed_frame_counter(self):
+ def test_diagnostic_removed_but_options_refresh(self):
   s=(ROOT/"DXEngine/Render/RenderSubsystem.cpp").read_text()
-  self.assertLess(s.index("Device->Unlock(true)"),s.index("renderedFPS.Presented(completedUS)"))
+  self.assertNotIn("renderedFPS",s)
+  self.assertIn("DXEUpdateMobileUI",s)
  def test_native_selector_and_independent_persistence(self):
   s=(ROOT/"ports/ios/MainIOS.mm").read_text()
-  for fragment in ('@selector(toggleCap)', 'UIControlEventTouchUpInside', 'DXE.Mobile.RenderFPSCap', 'safeAreaLayoutGuide', 'Render %@ FPS', '@[@60, @120]'):
+  for fragment in ('@selector(toggleCap)', 'UIControlEventTouchUpInside', 'DXE.Mobile.RenderFPSCap', 'safeAreaLayoutGuide', '@"Options"', '@[@60, @120]'):
    self.assertIn(fragment,s)
   self.assertNotIn('setObject:settings',s)
 

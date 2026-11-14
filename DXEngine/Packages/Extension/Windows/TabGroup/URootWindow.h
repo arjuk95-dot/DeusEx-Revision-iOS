@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UModalWindow.h"
+#include "Utils/IOSHUDHold.h"
 
 class UClipWindow;
 class UTexture;
@@ -41,6 +42,14 @@ public:
 	bool OnWindowMouseMove(const Point& pos);
 	bool HandleMobileTouch(float x,float y,int phase);
 	int MobileBeltKey = 0;
+ IOSHUDHold::Hold MobileHUDHold;
+ std::vector<UWindow*> MobileHUDSlots;
+ UObject* MobileHeldItem=nullptr;
+ UObject* MobileHeldPlayer=nullptr;
+ bool MobileDuckHeld=false;
+ double MobileDuckRelease=0;
+ void UpdateMobileHUD();
+ void PollMobileHUDHold();
 	bool MobilePointerDown = false;
  UClipWindow* MobileScrollClip = nullptr;
  bool MobileScrolling = false;

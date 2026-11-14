@@ -6,6 +6,12 @@
 #include "UClipWindow.h"
 #include "Utils/IOSMenuSwipe.h"
 #include "Utils/IOSPersonaNav.h"
+#include "Utils/IOSFramePacing.h"
+#include "Packages/DeusEx/UDeusExPlayer.h"
+#include "Packages/Engine/Actors/Inventory/UWeapon.h"
+#ifdef DXE_IOS
+#include "../../../../../DXWidgets/src/window/sdl3/ios_touch_state.h"
+#endif
 #include "Packages/Extension/Windows/Text/UButtonWindow.h"
 #include "Utils/Logger.h"
 #include "Packages/Engine/UViewport.h"
@@ -250,6 +256,8 @@ void URootWindow::Tick(float timeElapsed)
 {
  SeedFocus();
 #ifdef DXE_IOS
+ UpdateMobileHUD();
+ PollMobileHUDHold();
  std::vector<UButtonWindow*> buttons;
  if(IsMouseGrabbed()){
   std::function<void(UWindow*,bool)> visit=[&](UWindow* w,bool nav){
@@ -597,6 +605,45 @@ UWindow* URootWindow::MouseHolder()
 	return this;
 }
 
+void URootWindow::UpdateMobileHUD(){
+#ifdef DXE_IOS
+ MobileHUDSlots.clear();
+ if(!IsMouseGrabbed()){
+  std::function<void(UWindow*)> visit=[&](UWindow* w){if(w->Destroyed||!w->bIsVisible())return;
+   if(w->IsA("HUDObjectSlot")){MobileHUDSlots.push_back(w);return;}
+   for(auto* c=w->firstChild();c;c=c->nextSibling())visit(c);
+  };visit(this);
+  std::sort(MobileHUDSlots.begin(),MobileHUDSlots.end(),[&](UWindow* a,UWindow* b){float ax,ay,bx,by;ConvertCoordinates(a,0,0,this,ax,ay);ConvertCoordinates(b,0,0,this,bx,by);return std::abs(ay-by)>1?ay<by:ax<bx;});
+ }
+ IOSTouch::HudBeltReady()=MobileHUDSlots.size()==10;
+ if(MobileHUDSlots.size()==10 && IOSTouch::CrouchFollowsBelt()){
+  auto* keyring=MobileHUDSlots.back();float sx,sy;ConvertCoordinates(keyring,0,0,this,sx,sy);
+  int width,height;GetScreenSize(width,height);const float scale=GetVirtualScale();
+  for(auto& b:IOSTouch::CustomLayout())if(b.id==3){b.r=.065f;b.x=(sx+keyring->Width()/2+UsedX)*scale/std::max(width,1);b.y=(sy+UsedY)*scale/std::max(height,1)-b.r-.015f;IOSTouch::ClampEditedButton(b,(float)width/std::max(height,1));}
+ }
+#endif
+}
+void URootWindow::PollMobileHUDHold(){
+#ifdef DXE_IOS
+ const double now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+ auto* player=engine->viewport?UObject::TryCast<UDeusExPlayer>(engine->viewport->Actor()):nullptr;
+ if(MobileDuckHeld && !player){MobileDuckHeld=false;MobileDuckRelease=0;}
+ if(MobileDuckHeld && (IsMouseGrabbed() || IOSTouch::IsEditing() || (MobileDuckRelease>0&&now>=MobileDuckRelease))){engine->ExecInputLine("Button bDuck",IK_None,IST_Release,0);MobileDuckHeld=false;MobileDuckRelease=0;}
+ if(!MobileHUDHold.kind)return;
+ if(!player || player!=MobileHeldPlayer || IsMouseGrabbed() || IOSTouch::IsEditing()){MobileHUDHold.cancelled=true;return;}
+ if(MobileHUDHold.kind==1 && MobileHUDHold.threshold>0 && MobileHeldItem!=player->Weapon()){MobileHUDHold.cancelled=true;return;}
+ if(!MobileHUDHold.Poll(now))return;
+ if(FindEventFunction(player,"RestrictInput") && CallEvent(player,"RestrictInput").ToBool())return;
+ if(MobileHUDHold.kind==1){CallEvent(player,"ReloadWeapon");DXEMobileHaptic();}
+ else if(MobileHUDHold.kind==2){
+  if(player->bToggleCrouch()){engine->ExecInputLine("Button bDuck",IK_None,IST_Press,0);MobileDuckHeld=true;MobileDuckRelease=now+.12;}
+  else {MobileDuckHeld=!player->bIsCrouching();engine->ExecInputLine("Button bDuck",IK_None,MobileDuckHeld?IST_Press:IST_Release,0);MobileDuckRelease=0;}
+  DXEMobileHaptic();
+ }
+ else if(MobileHUDHold.kind==3){CallEvent(player,"ShowMainMenu");DXEMobileHaptic();}
+#endif
+}
+
 // Absolute mobile UI input uses the same logical transform as drawing.
 // Live window geometry (not a guessed screen strip) identifies belt slots.
 bool URootWindow::HandleMobileTouch(float x,float y,int phase)
@@ -605,27 +652,38 @@ bool URootWindow::HandleMobileTouch(float x,float y,int phase)
  int width,height;GetScreenSize(width,height);
  const float scale=GetVirtualScale();
  const float px=x*width/scale-UsedX, py=y*height/scale-UsedY;
- if(MobileBeltKey){
-  if(phase>=2){engine->InputEvent((EInputKey)MobileBeltKey,IST_Release);MobileBeltKey=0;}
+ if(MobileHUDHold.kind){
+  if(phase==1)MobileHUDHold.Move(x,y,(float)width/std::max(height,1));
+  if(phase==3){MobileHUDHold.Reset();MobileHeldItem=nullptr;if(MobileDuckHeld && engine->viewport && engine->viewport->Actor()){engine->ExecInputLine("Button bDuck",IK_None,IST_Release,0);MobileDuckHeld=false;MobileDuckRelease=0;}return true;}
+  PollMobileHUDHold();
+  if(phase==2){
+   const int kind=MobileHUDHold.kind;const bool tap=MobileHUDHold.Tap();MobileHUDHold.Reset();
+   if(tap && !IsMouseGrabbed()){
+    if(kind==1 && MobileBeltKey){engine->InputEvent((EInputKey)MobileBeltKey,IST_Press);engine->InputEvent((EInputKey)MobileBeltKey,IST_Release);}
+    if(kind==3 && engine->viewport && engine->viewport->Actor())CallEvent(engine->viewport->Actor(),"ShowGoalsWindow");
+   }
+   MobileBeltKey=0;MobileHeldItem=nullptr;
+  }
   return true;
  }
  if(phase==0 && !IsMouseGrabbed()){
-  std::vector<UWindow*> slots;
-  std::function<void(UWindow*)> visit=[&](UWindow* w){
-   if(w->Destroyed || !w->bIsVisible())return;
-   if(w->IsA("HUDObjectSlot")){slots.push_back(w);return;}
-   for(auto* c=w->firstChild();c;c=c->nextSibling())visit(c);
-  };visit(this);
-  std::sort(slots.begin(),slots.end(),[&](UWindow* a,UWindow* b){
-   float ax,ay,bx,by;ConvertCoordinates(a,0,0,this,ax,ay);ConvertCoordinates(b,0,0,this,bx,by);
-   return std::abs(ay-by)>1?ay<by:ax<bx;
-  });
-  if(slots.size()==10)for(size_t i=0;i<slots.size();++i){
-   auto* w=slots[i];float sx,sy;ConvertCoordinates(w,0,0,this,sx,sy);
-   if(px>=sx && py>=sy && px<sx+w->Width() && py<sy+w->Height()){
-    MobileBeltKey=i==9?IK_0:IK_1+(int)i;
-    engine->InputEvent((EInputKey)MobileBeltKey,IST_Press);return true;
+  UpdateMobileHUD();
+  const double now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  auto* player=engine->viewport?engine->viewport->Actor():nullptr;
+  MobileHeldPlayer=player;
+  if(player && MobileHUDSlots.size()==10){
+   for(size_t i=0;i<MobileHUDSlots.size();++i){auto* w=MobileHUDSlots[i];float sx,sy;ConvertCoordinates(w,0,0,this,sx,sy);
+    if(px>=sx&&py>=sy&&px<sx+w->Width()&&py<sy+w->Height()){
+     auto* value=static_cast<UObject**>(w->GetProperty("Item"));MobileHeldItem=value?*value:nullptr;
+     bool equipped=MobileHeldItem && MobileHeldItem==player->Weapon();
+     MobileBeltKey=i==9?IK_0:IK_1+(int)i;MobileHUDHold.Begin(1,now,equipped?.5:0,x,y);return true;
+    }
    }
+  }
+  for(const auto& button:IOSTouch::CustomLayout()){
+   if(button.id!=6 && !(button.id==3 && IOSTouch::HudBeltReady()))continue;
+   float dx=(x-button.x)*((float)width/std::max(height,1)),dy=y-button.y;
+   if(dx*dx+dy*dy<=button.r*button.r){MobileHUDHold.Begin(button.id==3?2:3,now,button.id==3?.5:1.0,x,y);return true;}
   }
   return false;
  }

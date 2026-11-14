@@ -26,13 +26,20 @@ inline void ClampEditedButton(Button& b,float aspect){
  b.x=std::clamp(b.x,horizontal,1.0f-horizontal);
  b.y=std::clamp(b.y,b.r,1.0f-b.r);
 }
+inline std::atomic<bool>& HudBeltReady(){static std::atomic<bool> ready{false};return ready;}
+inline bool& CrouchFollowsBelt(){static bool follows=true;return follows;}
 inline void SaveLayout();
 inline void SetEditing(bool value){if(!value)SaveLayout();Editing()=value;}
-inline std::vector<Button> Layout(bool menu){return menu && !IsEditing()?DefaultLayout(true):CustomLayout();}
+inline std::vector<Button> Layout(bool menu){
+ if(menu && !IsEditing())return DefaultLayout(true);
+ auto result=CustomLayout();
+ if(HudBeltReady())result.erase(std::remove_if(result.begin(),result.end(),[](const Button& b){return b.id==9||b.id==10||b.id==8||(!IsEditing()&&b.id==3);}),result.end());
+ return result;
+}
 inline void ConfigureLayoutFile(const std::string& path){
  LayoutFile()=path;std::ifstream in(path);int id;float x,y,r;
  while(in>>id>>x>>y>>r)if(std::isfinite(x)&&std::isfinite(y)&&std::isfinite(r))
-  for(auto& b:CustomLayout())if(b.id==id){b.x=std::clamp(x,.03f,.97f);b.y=std::clamp(y,.03f,.97f);b.r=std::clamp(r,.025f,.12f);}
+  for(auto& b:CustomLayout())if(b.id==id){if(id==3 && (std::abs(x-.94f)>.001f || std::abs(y-.25f)>.001f))CrouchFollowsBelt()=false;b.x=std::clamp(x,.03f,.97f);b.y=std::clamp(y,.03f,.97f);b.r=std::clamp(r,.025f,.12f);}
 }
 inline void SaveLayout(){
  if(LayoutFile().empty())return;
@@ -54,7 +61,7 @@ public:
   if(IsEditing()){
    if(fingers.size()>=2)return;
    if(fingers.empty()){
-    selected=-1;for(size_t i=0;i<CustomLayout().size();++i){const auto& b=CustomLayout()[i];float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){selected=(int)i;break;}}
+    selected=-1;for(size_t i=0;i<CustomLayout().size();++i){const auto& b=CustomLayout()[i];if(HudBeltReady()&&(b.id==9||b.id==10||b.id==8))continue;float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){selected=(int)i;break;}}
    }
    if(selected<0)return;
    fingers.emplace(id,Contact{-3,x,y});
@@ -70,7 +77,7 @@ public:
   SyncEditor();
   auto it=fingers.find(id);if(it==fingers.end())return;auto& f=it->second;
   if(IsEditing()){
-   if(selected<0)return;auto& button=CustomLayout()[selected];
+   if(selected<0)return;auto& button=CustomLayout()[selected];if(button.id==3)CrouchFollowsBelt()=false;
    if(fingers.size()==1){button.x=std::clamp(button.x+x-f.x,.03f,.97f);button.y=std::clamp(button.y+y-f.y,.03f,.97f);ClampEditedButton(button,aspect);}
    f.x=x;f.y=y;
    if(fingers.size()==2 && pinchDistance>.005f){auto a=fingers.begin(),b=std::next(a);float xx=(a->second.x-b->second.x)*aspect,yy=a->second.y-b->second.y;button.r=std::clamp(pinchRadius*std::sqrt(xx*xx+yy*yy)/pinchDistance,.025f,.12f);ClampEditedButton(button,aspect);}

@@ -20,23 +20,9 @@ inline int EffectiveCap(int networkCap, int selected) {
     selected = NormalizeCap(selected);
     return networkCap > 0 ? std::min(networkCap, selected) : selected;
 }
-// Completed render submissions, not display refresh, generated frames or GPU time.
-struct Counter {
-    uint64_t start = 0;
-    unsigned frames = 0;
-    double fps = 0;
-    bool Presented(uint64_t now) {
-        if (!start || now <= start || now - start > 2000000) {
-            start = now; frames = 0; fps = 0; return true;
-        }
-        ++frames;
-        const uint64_t elapsed = now - start;
-        if (elapsed < 500000) return false;
-        fps = frames * 1000000.0 / elapsed;
-        frames = 0; start = now; return true;
-    }
-};
+
 }
 #ifdef DXE_IOS
-void DXEUpdateFPSOverlay(double fps, int width, int height, float scale);
+void DXEUpdateMobileUI(int width, int height, float scale);
+void DXEMobileHaptic();
 #endif

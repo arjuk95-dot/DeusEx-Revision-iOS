@@ -80,18 +80,14 @@ static void DXERefreshPersonaNav(UIWindow* window) {
     [window bringSubviewToFront:bar];
 }
 
-// Native-resolution comparison badge. Tap to select a render cap, not display Hz.
-@interface DXEFPSButton : UIButton
-@property(nonatomic) double renderedFPS;
-@property(nonatomic) int sceneWidth;
-@property(nonatomic) int sceneHeight;
-@property(nonatomic) float sceneScale;
+// Quiet entry point for ordinary render and control preferences, not telemetry.
+@interface DXEOptionsButton : UIButton
 - (void)showOptions;
 - (void)longPressOptions:(UILongPressGestureRecognizer*)gesture;
 - (void)toggleCap;
 - (void)refreshTitle;
 @end
-@implementation DXEFPSButton
+@implementation DXEOptionsButton
 - (void)toggleCap {
     if (IOSTouch::IsEditing()) { IOSTouch::SetEditing(false); [self refreshTitle]; }
     else [self showOptions];
@@ -104,7 +100,7 @@ static void DXERefreshPersonaNav(UIWindow* window) {
     while (host.presentedViewController) host = host.presentedViewController;
     if (!host || [host isKindOfClass:UIAlertController.class]) return;
     UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Rendering options"
-        message:[NSString stringWithFormat:@"Actual scene: %d x %d (%.0f%%). Higher resolution improves clarity but costs performance. FPS is measured renders, not screen Hz.", self.sceneWidth, self.sceneHeight, self.sceneScale*100]
+        message:@"Choose a frame limit, render scale, or edit your controls. VSync remains off."
         preferredStyle:UIAlertControllerStyleActionSheet];
     [menu addAction:[UIAlertAction actionWithTitle:@"Edit controls" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         IOSTouch::SetEditing(true);
@@ -133,17 +129,18 @@ static void DXERefreshPersonaNav(UIWindow* window) {
 }
 - (void)refreshTitle {
     if (IOSTouch::IsEditing()) {
-        [self setTitle:@"Done editing\nTap to save controls" forState:UIControlStateNormal];
+        [self setTitle:@"Done" forState:UIControlStateNormal];
         self.accessibilityLabel = @"Done editing. Save controls.";
         return;
     }
-    NSString* measured = self.renderedFPS > 0 ? [NSString stringWithFormat:@"%.0f", self.renderedFPS] : @"--";
-    [self setTitle:[NSString stringWithFormat:@"Render %@ FPS | cap %d\n%d x %d | tap for options", measured, IOSFramePacing::Cap(), self.sceneWidth, self.sceneHeight] forState:UIControlStateNormal];
-    self.accessibilityLabel = [NSString stringWithFormat:@"Rendered %@ frames per second. Limit %d. Scene %d by %d. Rendering options.", measured, IOSFramePacing::Cap(), self.sceneWidth, self.sceneHeight];
+    [self setTitle:@"Options" forState:UIControlStateNormal];
+    self.accessibilityLabel = @"Rendering and control options";
 }
 @end
-void DXEUpdateFPSOverlay(double fps, int width, int height, float scale) {
-    // Counter bounds updates to twice per second. UIKit stays on its main queue.
+void DXEUpdateMobileUI(int width, int height, float scale) {
+    // Normal UI lifecycle refresh. Caller bounds frequency; no frame counter,
+    // timing telemetry, or resolution overlay is collected or displayed here.
+    (void)width; (void)height; (void)scale;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindow* window = nil;
         for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
@@ -154,15 +151,16 @@ void DXEUpdateFPSOverlay(double fps, int width, int height, float scale) {
         }
         if (!window) return;
         DXERefreshPersonaNav(window);
-        static DXEFPSButton* badge = nil;
+        static DXEOptionsButton* badge = nil;
         if (!badge || badge.window != window) {
             [badge removeFromSuperview];
-            badge = [[DXEFPSButton alloc] initWithFrame:CGRectZero];
+            badge = [[DXEOptionsButton alloc] initWithFrame:CGRectZero];
             badge.translatesAutoresizingMaskIntoConstraints = NO;
-            badge.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.75];
+            badge.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.35];
             badge.layer.cornerRadius = 7;
-            badge.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
-            badge.titleLabel.numberOfLines = 2;
+            badge.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+            badge.titleLabel.numberOfLines = 1;
+            [badge setTitleColor:[UIColor colorWithWhite:.85 alpha:1] forState:UIControlStateNormal];
             badge.titleLabel.textAlignment = NSTextAlignmentCenter;
             [badge addTarget:badge action:@selector(toggleCap) forControlEvents:UIControlEventTouchUpInside];
             [badge addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:badge action:@selector(longPressOptions:)]];
@@ -171,14 +169,23 @@ void DXEUpdateFPSOverlay(double fps, int width, int height, float scale) {
             [NSLayoutConstraint activateConstraints:@[
                 [badge.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:6],
                 [badge.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:108],
-                [badge.widthAnchor constraintEqualToConstant:170],
+                [badge.widthAnchor constraintEqualToConstant:72],
                 [badge.heightAnchor constraintEqualToConstant:44]
             ]];
         }
-        badge.renderedFPS = fps;
-        badge.sceneWidth = width; badge.sceneHeight = height; badge.sceneScale = scale;
         [badge refreshTitle];
         [window bringSubviewToFront:badge];
+    });
+}
+
+// Invoked once by the engine when a touch hold is accepted. UIKit feedback
+// stays on the main thread and is suppressed when the app is not foreground.
+void DXEMobileHaptic() {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+        static UIImpactFeedbackGenerator* feedback = nil;
+        if (!feedback) feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+        [feedback impactOccurredWithIntensity:.55];
     });
 }
 
