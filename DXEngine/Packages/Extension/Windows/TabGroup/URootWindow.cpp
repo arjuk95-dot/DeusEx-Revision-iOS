@@ -567,6 +567,58 @@ UWindow* URootWindow::MouseHolder()
 	return this;
 }
 
+// Absolute mobile UI input uses the same logical transform as drawing.
+// Live window geometry (not a guessed screen strip) identifies belt slots.
+bool URootWindow::HandleMobileTouch(float x,float y,int phase)
+{
+#ifdef DXE_IOS
+ int width,height;GetScreenSize(width,height);
+ const float scale=GetVirtualScale();
+ const float px=x*width/scale-UsedX, py=y*height/scale-UsedY;
+ if(MobileBeltKey){
+  if(phase>=2){engine->InputEvent((EInputKey)MobileBeltKey,IST_Release);MobileBeltKey=0;}
+  return true;
+ }
+ if(phase==0 && !IsMouseGrabbed()){
+  std::vector<UWindow*> slots;
+  std::function<void(UWindow*)> visit=[&](UWindow* w){
+   if(w->Destroyed || !w->bIsVisible())return;
+   if(w->IsA("HUDObjectSlot")){slots.push_back(w);return;}
+   for(auto* c=w->firstChild();c;c=c->nextSibling())visit(c);
+  };visit(this);
+  std::sort(slots.begin(),slots.end(),[&](UWindow* a,UWindow* b){
+   float ax,ay,bx,by;ConvertCoordinates(a,0,0,this,ax,ay);ConvertCoordinates(b,0,0,this,bx,by);
+   return std::abs(ay-by)>1?ay<by:ax<bx;
+  });
+  if(slots.size()==10)for(size_t i=0;i<slots.size();++i){
+   auto* w=slots[i];float sx,sy;ConvertCoordinates(w,0,0,this,sx,sy);
+   if(px>=sx && py>=sy && px<sx+w->Width() && py<sy+w->Height()){
+    MobileBeltKey=i==9?IK_0:IK_1+(int)i;
+    engine->InputEvent((EInputKey)MobileBeltKey,IST_Press);return true;
+   }
+  }
+  return false;
+ }
+ if(!IsMouseGrabbed()) {MobilePointerDown=false;return phase!=0;}
+ if(phase==3){
+  // Release outside the window: cancellation must not click a choice.
+  MouseX()=-10000;MouseY()=-10000;
+  if(MobilePointerDown)HandleButton(IK_LeftMouse,false);
+  MobilePointerDown=false;return true;
+ }
+ if(bMouseMoveLocked() || bMouseButtonLocked()){
+  if(phase>=2){MarkKey(IK_LeftMouse,false);MobilePointerDown=false;}
+  return true;
+ }
+ SetRootCursorPos(px,py);
+ if(phase==0){MobilePointerDown=true;HandleButton(IK_LeftMouse,true);}
+ else if(phase==2){if(MobilePointerDown)HandleButton(IK_LeftMouse,false);MobilePointerDown=false;}
+ return true;
+#else
+ return false;
+#endif
+}
+
 bool URootWindow::OnWindowMouseMove(const Point& pos)
 {
 #if 0 // We currently handle this in OnWindowRawMouseMove

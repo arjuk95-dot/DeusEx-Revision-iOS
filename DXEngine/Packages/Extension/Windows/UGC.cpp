@@ -155,7 +155,7 @@ void UGC::DrawTextBlock(float DestX, float DestY, float destWidth, float destHei
 			}
 		}
 		if (lineHeight < 1.0f && font)
-			lineHeight = (float)font->GetPageGlyph(' ').VSize;
+			lineHeight = (float)font->GetPageGlyph(' ').VSize * MobileFontScale;
 		DestY += lineHeight + textVSpacing();
 		state = lineState;
 	}
@@ -209,7 +209,7 @@ void UGC::DrawTextClipped(float ClipX, float ClipY, float clipWidth, float clipH
 			}
 		}
 		if (lineHeight < 1.0f && font)
-			lineHeight = (float)font->GetPageGlyph(' ').VSize;
+			lineHeight = (float)font->GetPageGlyph(' ').VSize * MobileFontScale;
 		lineY += lineHeight + textVSpacing();
 		state = lineState;
 	}
@@ -468,9 +468,9 @@ float UGC::GetFontHeight(std::optional<bool> bIncludeSpace)
 {
 	float height = 0.0f;
 	if (normalFont())
-		height = std::max(height, (float)normalFont()->GetPageGlyph(' ').VSize);
+		height = std::max(height, (float)normalFont()->GetPageGlyph(' ').VSize * MobileFontScale);
 	if (boldFont())
-		height = std::max(height, (float)boldFont()->GetPageGlyph(' ').VSize);
+		height = std::max(height, (float)boldFont()->GetPageGlyph(' ').VSize * MobileFontScale);
 	if (bIncludeSpace.value_or(false))
 		height += textVSpacing();
 	return height;
@@ -525,10 +525,10 @@ void UGC::GetTextExtent(float destWidth, float& xExtent, float& yExtent, const S
 				bold = state.bold;
 			}
 			if (ch != '\n' && font)
-				lineHeight = std::max(lineHeight, (float)font->GetPageGlyph(ch).VSize);
+				lineHeight = std::max(lineHeight, (float)font->GetPageGlyph(ch).VSize * MobileFontScale);
 		}
 		if (lineHeight < 1.0f && font)
-			lineHeight = (float)font->GetPageGlyph(' ').VSize;
+			lineHeight = (float)font->GetPageGlyph(' ').VSize * MobileFontScale;
 		width = std::max(width, lineWidth);
 		height += lineHeight + textVSpacing();
 		lineHeight = 0.0f;
@@ -966,7 +966,7 @@ bool UGC::ParseLine(const char16_t* text, TextState state, const char16_t* end, 
 			font = state.bold ? boldFont() : normalFont();
 		if (font)
 		{
-			float newWidth = (float)font->GetPageGlyph(ch).USize + lineWidth;
+			float newWidth = (float)font->GetPageGlyph(ch).USize * MobileFontScale + lineWidth;
 			if (newWidth > wrap && !firstChar)
 			{
 				if (!spaceStart)
@@ -1038,9 +1038,14 @@ void UGC::DrawChar(UFont* font, char16_t ch, const Color& color, bool accel, flo
 	FontGlyph glyph = font->GetPageGlyph(ch);
 	float px = x + offsetX;
 	float py = y + offsetY;
-	outX = x + (float)glyph.USize;
-	outHeight = (float)glyph.VSize;
+	outX = x + (float)glyph.USize * MobileFontScale;
+	outHeight = (float)glyph.VSize * MobileFontScale;
 
+    if(MobileFontScale != 1.0f) {
+        if(glyph.Texture)DrawUnitTile(glyph.Texture,px,py,glyph.USize*MobileFontScale,glyph.VSize*MobileFontScale,
+            (float)glyph.StartU,(float)glyph.StartV,(float)glyph.USize,(float)glyph.VSize,false,false,color,EffectiveTextPolyFlags());
+        return;
+    }
 	// Cut one for one as a tile is along an axis it tiles
 	uint32_t polyflags = EffectiveTextPolyFlags();
 	if (!glyph.Texture || !DrawUnitTile(glyph.Texture, px, py, (float)glyph.USize, (float)glyph.VSize, (float)glyph.StartU, (float)glyph.StartV, 0.0f, 0.0f, true, true, color, polyflags))
@@ -1139,9 +1144,20 @@ void UGC::PopClip()
 	clipStack.pop_back();
 }
 
+float UGC::MobileTextScale(UWindow* window)
+{
+#ifdef DXE_IOS
+ // Conversation layout measures and paints with the same larger metrics.
+ for(auto* w=window;w;w=w->parentOwner())
+  if(w->IsA("ConWindowActive"))return 1.4f;
+#endif
+ return 1.0f;
+}
+
 UGC::TextSettings UGC::UseTextSettings(UWindow* window)
 {
-	TextSettings saved = { normalFont(), boldFont(), SpecialTextEnabled, textVSpacing() };
+	TextSettings saved = { normalFont(), boldFont(), SpecialTextEnabled, textVSpacing(), MobileFontScale };
+	MobileFontScale = MobileTextScale(window);
 	normalFont() = window->normalFont();
 	boldFont() = window->boldFont();
 	SpecialTextEnabled = window->bSpecialText();
@@ -1151,6 +1167,7 @@ UGC::TextSettings UGC::UseTextSettings(UWindow* window)
 
 void UGC::RestoreTextSettings(const TextSettings& settings)
 {
+	MobileFontScale = settings.mobileFontScale;
 	normalFont() = settings.normalFont;
 	boldFont() = settings.boldFont;
 	SpecialTextEnabled = settings.specialText;

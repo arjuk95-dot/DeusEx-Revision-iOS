@@ -144,6 +144,7 @@ void RenderSubsystem::ResetWindowGC(UWindow* window, float offsetX, float offset
 	engine->dxgc->vMultiplier() = std::max(1, (int)UWindow::GetVirtualScale());
 	engine->dxgc->SpecialTextEnabled = false;
 
+	engine->dxgc->MobileFontScale = UGC::MobileTextScale(window);
 	// Copy state from window
 	engine->dxgc->EnableSpecialText(window->bSpecialText());
 	engine->dxgc->EnableTranslucentText(window->bTextTranslucent());
@@ -173,6 +174,7 @@ void RenderSubsystem::PushWindowGC(UWindow* window)
 	auto hMultiplier = gc->hMultiplier(); auto normalFont = gc->normalFont(); auto textPolyFlags = gc->textPolyFlags(); auto textVSpacing = gc->textVSpacing(); auto tileColor = gc->tileColor();
 	auto underlineHeight = gc->underlineHeight(); auto underlineTexture = gc->underlineTexture(); auto vMultiplier = gc->vMultiplier(); bool specialText = gc->SpecialTextEnabled;
 	float offsetX = gc->offsetX, offsetY = gc->offsetY;
+    const float mobileFontScale=gc->MobileFontScale;
 	WindowGCStack.push_back([=]()
 	{
 		gc->HAlign() = hAlign; gc->PolyFlags() = polyFlags; gc->Style() = style; gc->TextColor() = textColor; gc->VAlign() = vAlign;
@@ -182,6 +184,7 @@ void RenderSubsystem::PushWindowGC(UWindow* window)
 		gc->hMultiplier() = hMultiplier; gc->normalFont() = normalFont; gc->textPolyFlags() = textPolyFlags; gc->textVSpacing() = textVSpacing; gc->tileColor() = tileColor;
 		gc->underlineHeight() = underlineHeight; gc->underlineTexture() = underlineTexture; gc->vMultiplier() = vMultiplier; gc->SpecialTextEnabled = specialText;
 		gc->offsetX = offsetX; gc->offsetY = offsetY;
+        gc->MobileFontScale=mobileFontScale;
 	});
 	// A script that never releases: the oldest kept state dropped past 64
 	if (WindowGCStack.size() > 64)

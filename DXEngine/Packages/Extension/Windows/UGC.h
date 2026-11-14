@@ -141,8 +141,11 @@ public:
 		UFont* boldFont = nullptr;
 		bool specialText = false;
 		float vspacing = 0.0f;
+        float mobileFontScale = 1.0f;
 	};
-	TextSettings UseTextSettings(UWindow* window);
+	static float MobileTextScale(UWindow* window);
+    float MobileFontScale = 1.0f;
+    TextSettings UseTextSettings(UWindow* window);
 	void RestoreTextSettings(const TextSettings& settings);
 
 	float offsetX = 0.0f;

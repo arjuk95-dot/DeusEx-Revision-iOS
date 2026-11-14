@@ -1,5 +1,9 @@
 
 #include "Precomp.h"
+#ifdef DXE_IOS
+#include "Utils/IOSFramePacing.h"
+#include "LauncherSettings.h"
+#endif
 #include "Engine.h"
 #include "Timeline.h"
 #include "Utils/File.h"
@@ -2727,6 +2731,11 @@ float Engine::CalcTimeElapsed()
 		maxTickRate = std::clamp(LaunchInfo.lanPlay ? LevelNetDriver->LanServerMaxTickRate : LevelNetDriver->NetServerMaxTickRate, 10, 120);
 	else if (LevelNetDriver && !LevelNetDriver->ServerConnection)
 		maxTickRate = 144;
+#ifdef DXE_IOS
+    // Selected comparison cap is independent of VSync and respects network limits.
+    if (!LaunchInfo.dedicatedServer)
+        maxTickRate = IOSFramePacing::EffectiveCap(maxTickRate, IOSFramePacing::Cap());
+#endif
 	if (maxTickRate > 0 && lastTime != 0)
 	{
 		uint64_t minDelta = 1'000'000 / (uint64_t)maxTickRate;
@@ -3682,6 +3691,18 @@ void Engine::CloseWindow()
 
 void Engine::TickWindow()
 {
+#ifdef DXE_IOS
+    // UIKit only queues a choice; engine-owned settings and geometry change here,
+    // before processing input, never from a UI callback during a frame.
+    if (const int choice = IOSFramePacing::TakeScaleRequest()) {
+        LauncherSettings::Get().Performance.RenderScale = IOSFramePacing::ScaleForChoice(choice);
+        if (window && viewport) {
+            viewport->SetViewportRect(0, 0, window->GetPixelWidth(), window->GetPixelHeight());
+            if (dxRootWindow) dxRootWindow->ResizeRoot();
+        }
+    }
+#endif
+
 	if (window)
 	{
 		if (viewport->bShowWindowsMouse() && viewport->bWindowsMouseAvailable())
@@ -3711,7 +3732,10 @@ void Engine::TickWindow()
 	InputEvent(IK_MouseY, IST_Axis, 0);
 
 #ifdef DXE_IOS
-    DisplayBackend::Get()->SetTouchMenuMode(dxRootWindow && dxRootWindow->IsKeyboardGrabbed());
+    DisplayBackend::Get()->SetTouchMenuMode(dxRootWindow && (dxRootWindow->IsKeyboardGrabbed() || dxRootWindow->IsMouseGrabbed()));
+    DisplayBackend::Get()->SetDirectTouchHandler([this](float x,float y,int phase){
+        return dxRootWindow && dxRootWindow->HandleMobileTouch(x,y,phase);
+    });
 #endif
     GameWindow::ProcessEvents();
 

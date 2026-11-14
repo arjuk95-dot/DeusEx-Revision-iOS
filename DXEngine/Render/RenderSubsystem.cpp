@@ -1,5 +1,8 @@
 
 #include "Precomp.h"
+#ifdef DXE_IOS
+#include "Utils/IOSFramePacing.h"
+#endif
 #include <cstdlib>
 #include <cstdio>
 #include "RenderSubsystem.h"
@@ -127,7 +130,7 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
   DisplayBackend::Get()->VisitTouchLines(Canvas.Frame.FX,Canvas.Frame.FY,
    [&](float x1,float y1,float x2,float y2,float light) {
     Device->Draw2DLine(&Canvas.Frame,vec4(.03f,.04f,.05f,1.f),0,vec3(x1+1,y1+1,1.f),vec3(x2+1,y2+1,1.f));
-    Device->Draw2DLine(&Canvas.Frame,vec4(light*.92f,light*.97f,light,1.f),0,vec3(x1,y1,1.f),vec3(x2,y2,1.f));
+    Device->Draw2DLine(&Canvas.Frame,vec4(light,light*.957f,light*.867f,1.f),0,vec3(x1,y1,1.f),vec3(x2,y2,1.f));
    });
  }
 #endif
@@ -135,6 +138,13 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
  const auto probeOverlay=std::chrono::steady_clock::now();
 #endif
 	Device->Unlock(true);
+#ifdef DXE_IOS
+    static IOSFramePacing::Counter renderedFPS;
+    const auto completedUS = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (renderedFPS.Presented(completedUS)) DXEUpdateFPSOverlay(renderedFPS.fps, Device->GetRenderWidth(), Device->GetRenderHeight(), Device->GetRenderScale());
+#endif
+
 #ifdef DXE_IOS
  if (std::getenv("DXE_IOS_REQUIRE_GPU")) {
   static unsigned sampleFrames=0;

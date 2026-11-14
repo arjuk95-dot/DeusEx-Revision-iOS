@@ -731,6 +731,7 @@ void SDL3DisplayWindow::DispatchEvent(const SDL_Event& event)
     {
         for (auto& entry : WindowList)
         {
+            entry.second->CancelDirectTouch();
             entry.second->Touch.Reset();
             entry.second->TouchSync();
         }
@@ -768,7 +769,7 @@ void SDL3DisplayWindow::DispatchEvent(const SDL_Event& event)
     if(event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_MOTION || event.type == SDL_EVENT_FINGER_CANCELED) {
         window->TouchEvent(event.tfinger); return;
     }
-    if(event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {window->Touch.Reset();window->TouchSync();}
+    if(event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {window->CancelDirectTouch();window->Touch.Reset();window->TouchSync();}
 #endif
 
 	static bool dropJoyDown, joyDown, keyDown;
@@ -972,7 +973,7 @@ InputKey SDL3DisplayWindow::KeyEventToInputKey(const SDL_KeyboardEvent& event)
 // (dlls/winex11.drv/keyboard.c, main_key_vkey_*): the layout's family told
 // by what a few keys type (SDL's keycodes, Latin letters on any layout, a
 // dead key its US key's) -- AZERTY's A and Z, QWERTZ's Z and Y, Dvorak's O
-// and E, Swedish's (and Finnish's) ÃƒÆ’Ã‚Â¥, ÃƒÆ’Ã‚Â¶ and ÃƒÆ’Ã‚Â¤, Brazilian ABNT's ÃƒÆ’Ã‚Â§ and [,
+// and E, Swedish's (and Finnish's) ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¥, ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¶ and ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¤, Brazilian ABNT's ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ and [,
 // Japanese 106's @ and : -- a QWERTY's keys by their places, as every other
 // layout's are, each other family's by its table, the French, Dvorak and
 // Swedish ones Windows' own. None for any other key.
@@ -1616,6 +1617,26 @@ void SDL3DisplayWindow::TouchSync(bool consume)
 void SDL3DisplayWindow::TouchEvent(const SDL_TouchFingerEvent& e)
 {
  int w=1,h=1;SDL_GetWindowSize(Handle.window,&w,&h);
+ if(IOSTouch::IsEditing()){
+  CancelDirectTouch();Touch.SyncEditor();float aspect=(float)w/std::max(h,1);
+  if(e.type==SDL_EVENT_FINGER_DOWN)Touch.Down(e.fingerID,e.x,e.y,aspect);
+  else if(e.type==SDL_EVENT_FINGER_MOTION)Touch.Move(e.fingerID,e.x,e.y,aspect,w,h);
+  else Touch.Up(e.fingerID);
+  TouchSync();return;
+ }
+ Touch.SyncEditor();
+ // An owned absolute UI contact never becomes camera look when dragged out.
+ if(DirectTouchActive && e.fingerID==DirectTouchFinger){
+  const int phase=e.type==SDL_EVENT_FINGER_MOTION?1:e.type==SDL_EVENT_FINGER_CANCELED?3:2;
+  if(DirectTouch)DirectTouch(e.x,e.y,phase);
+  if(phase>=2)DirectTouchActive=false;
+  return;
+ }
+ if(e.type==SDL_EVENT_FINGER_DOWN && !DirectTouchActive && DirectTouch && DirectTouch(e.x,e.y,0)){
+  DirectTouchActive=true;DirectTouchFinger=e.fingerID;return;
+ }
+ // UI uses one pointer; secondary fingers cannot activate gameplay controls.
+ if(Touch.menu)return;
  if(!TouchEnabled){
   Point pos(e.x*w/UnitsPerDip(),e.y*h/UnitsPerDip());
   if(e.type==SDL_EVENT_FINGER_DOWN)WindowHost->OnWindowMouseDown(pos,InputKey::LeftMouse);
@@ -1640,24 +1661,14 @@ void SDL3DisplayWindow::TouchEvent(const SDL_TouchFingerEvent& e)
 void SDL3DisplayWindow::TouchDraw()
 {
  if(!TouchEnabled)return;
+ if(Touch.menu && !IOSTouch::IsEditing())return;
  int w=1,h=1;SDL_GetCurrentRenderOutputSize(RendererHandle,&w,&h);
  SDL_SetRenderDrawBlendMode(RendererHandle,SDL_BLENDMODE_BLEND);
- auto ring=[&](float x,float y,float radius){for(int i=0;i<64;i++){float a=i*6.2831853f/64,b=(i+1)*6.2831853f/64;SDL_RenderLine(RendererHandle,x+radius*std::cos(a),y+radius*std::sin(a),x+radius*std::cos(b),y+radius*std::sin(b));}};
- for(const auto& b:IOSTouch::Layout(Touch.menu)){
-  float radius=b.r*h,cx=b.x*w,cy=b.y*h;
-  SDL_SetRenderDrawColor(RendererHandle,18,25,32,Touch.buttons[b.id]?175:85);
-  for(float y=-radius;y<=radius;y++){float x=std::sqrt(std::max(0.f,radius*radius-y*y));SDL_RenderLine(RendererHandle,cx-x,cy+y,cx+x,cy+y);}
-  SDL_SetRenderDrawColor(RendererHandle,225,238,245,Touch.buttons[b.id]?255:185);ring(cx,cy,radius);
-  float scale=radius*.66f,thick=std::max(1.f,h/420.f);
-  for(const auto& g:IOSTouch::Glyph(b.id,Touch.menu))for(float o=-thick*.5f;o<=thick*.5f;o+=1.f){
-   SDL_RenderLine(RendererHandle,cx+g.x1*scale+o,cy+g.y1*scale,cx+g.x2*scale+o,cy+g.y2*scale);
-   SDL_RenderLine(RendererHandle,cx+g.x1*scale,cy+g.y1*scale+o,cx+g.x2*scale,cy+g.y2*scale+o);
-  }
- }
- float cx=.19f*w,cy=.72f*h;for(auto& f:Touch.fingers)if(f.second.owner==-1){cx=f.second.x*w;cy=f.second.y*h;}
- SDL_SetRenderDrawColor(RendererHandle,225,238,245,95);ring(cx,cy,.14f*h);
- ring(cx+Touch.lx*.14f*h,cy+Touch.ly*.14f*h,.035f*h);
-
+ IOSTouch::OverlayLines(Touch,(float)w,(float)h,[&](float x1,float y1,float x2,float y2,float light){
+  SDL_SetRenderDrawColor(RendererHandle,(Uint8)(light*255),(Uint8)(light*244),(Uint8)(light*221),230);
+  SDL_RenderLine(RendererHandle,x1,y1,x2,y2);
+ });
  SDL_SetRenderDrawBlendMode(RendererHandle,SDL_BLENDMODE_NONE);
 }
+
 #endif

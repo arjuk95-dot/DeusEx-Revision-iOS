@@ -129,7 +129,11 @@ public:
 	#ifdef DXE_IOS
     IOSTouch::State Touch;
     bool TouchEnabled = false;
+    std::function<bool(float,float,int)> DirectTouch;
+    bool DirectTouchActive = false;
+    SDL_FingerID DirectTouchFinger = 0;
     void TouchSync(bool consume = false);
+    void CancelDirectTouch(){if(DirectTouchActive && DirectTouch)DirectTouch(0,0,3);DirectTouchActive=false;}
     void TouchEvent(const SDL_TouchFingerEvent& event);
     void TouchDraw();
 #endif

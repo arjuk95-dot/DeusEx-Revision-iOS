@@ -38,6 +38,9 @@ public:
 
 	UWindow* GetCursorFocus(float& relativeX, float& relativeY);
 	bool OnWindowMouseMove(const Point& pos);
+	bool HandleMobileTouch(float x,float y,int phase);
+	int MobileBeltKey = 0;
+	bool MobilePointerDown = false;
 	bool OnWindowMouseDown(const Point& pos, EInputKey key);
 	bool OnWindowMouseDoubleclick(const Point& pos, EInputKey key);
 	bool OnWindowMouseUp(const Point& pos, EInputKey key);

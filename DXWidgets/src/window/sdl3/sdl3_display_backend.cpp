@@ -319,9 +319,16 @@ void SDL3DisplayBackend::StopTimer(void* timerID)
 void SDL3DisplayBackend::SetTouchMenuMode(bool menu)
 {
 #ifdef DXE_IOS
- for(auto& entry:SDL3DisplayWindow::WindowList){auto* w=entry.second;w->TouchEnabled=true;if(w->Touch.menu!=menu){w->Touch.SetMenu(menu);w->TouchSync();}}
+ for(auto& entry:SDL3DisplayWindow::WindowList){auto* w=entry.second;w->TouchEnabled=true;if(w->Touch.wasEditing!=IOSTouch::IsEditing()){w->CancelDirectTouch();w->Touch.SyncEditor();w->TouchSync();}if(w->Touch.menu!=menu){w->CancelDirectTouch();w->Touch.SetMenu(menu);w->TouchSync();}}
 #else
  (void)menu;
+#endif
+}
+
+void SDL3DisplayBackend::SetDirectTouchHandler(std::function<bool(float,float,int)> handler)
+{
+#ifdef DXE_IOS
+ for(auto& entry:SDL3DisplayWindow::WindowList) entry.second->DirectTouch=handler;
 #endif
 }
 
@@ -330,7 +337,7 @@ void SDL3DisplayBackend::VisitTouchLines(float width, float height, const std::f
 #ifdef DXE_IOS
  for (auto& entry : SDL3DisplayWindow::WindowList) {
   auto* window = entry.second;
-  if (!window->TouchEnabled) continue;
+  if (!window->TouchEnabled || (window->Touch.menu && !IOSTouch::IsEditing())) continue;
   IOSTouch::OverlayLines(window->Touch,width,height,line);
   break; // Only the active game's touch surface, never one overlay per window.
  }

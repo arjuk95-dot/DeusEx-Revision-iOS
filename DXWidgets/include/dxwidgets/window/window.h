@@ -483,6 +483,8 @@ public:
 	// would arrive twice.
 	virtual void SetGamepadKeyEmulation(bool enable) {}
 	virtual void SetTouchMenuMode(bool menu) {}
+	// Normalized absolute pointer; phases down/move/up/cancel. True claims one contact.
+	virtual void SetDirectTouchHandler(std::function<bool(float,float,int)> handler) {}
 	// Backend-neutral glyph geometry; no SDL bitmap renderer is required.
 	virtual void VisitTouchLines(float width, float height, const std::function<void(float,float,float,float,float)>& line) {}
 
