@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #include "Utils/IOSFramePacing.h"
+#include "Utils/IOSPersonaNav.h"
 #include "../../DXWidgets/src/window/sdl3/ios_touch_state.h"
 #include <SDL3/SDL.h>
 #include "Precomp.h"
@@ -14,6 +15,70 @@
 #include "Package/IniFile.h"
 #include <cstdio>
 #include <exception>
+
+// Persona tabs are live game actions, not hardcoded menu labels/key guesses.
+@interface DXEPersonaTab : UIButton
+@property(nonatomic) uint32_t generation;
+@property(nonatomic) NSUInteger itemIndex;
+- (void)activateTab;
+@end
+@implementation DXEPersonaTab
+- (void)activateTab { IOSPersonaNav::Request(self.generation,self.itemIndex); }
+@end
+static void DXERefreshPersonaNav(UIWindow* window) {
+    static UIScrollView* bar = nil;
+    static UIStackView* row = nil;
+    static uint32_t generation = 0;
+    if (!bar || bar.window != window) {
+        [bar removeFromSuperview];
+        bar = [[UIScrollView alloc] initWithFrame:CGRectZero];
+        bar.translatesAutoresizingMaskIntoConstraints = NO;
+        bar.backgroundColor = [UIColor colorWithRed:.12 green:.11 blue:.07 alpha:.98];
+        bar.showsHorizontalScrollIndicator = YES;
+        bar.alwaysBounceHorizontal = NO;
+        row = [[UIStackView alloc] initWithFrame:CGRectZero];
+        row.axis = UILayoutConstraintAxisHorizontal; row.spacing = 4;
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        [bar addSubview:row]; [window addSubview:bar];
+        [NSLayoutConstraint activateConstraints:@[
+            [bar.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor],
+            [bar.trailingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.trailingAnchor],
+            [bar.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor],
+            [bar.heightAnchor constraintEqualToConstant:48],
+            [row.leadingAnchor constraintEqualToAnchor:bar.contentLayoutGuide.leadingAnchor constant:4],
+            [row.trailingAnchor constraintEqualToAnchor:bar.contentLayoutGuide.trailingAnchor constant:-4],
+            [row.topAnchor constraintEqualToAnchor:bar.contentLayoutGuide.topAnchor constant:2],
+            [row.bottomAnchor constraintEqualToAnchor:bar.contentLayoutGuide.bottomAnchor constant:-2],
+            [row.heightAnchor constraintEqualToConstant:44]
+        ]];
+        generation=0;
+    }
+    auto snapshot=IOSPersonaNav::Read();
+    bar.hidden=snapshot.items.empty() || IOSTouch::IsEditing();
+    if (bar.hidden) return;
+    if (generation != snapshot.generation) {
+        for (UIView* old in row.arrangedSubviews) { [row removeArrangedSubview:old]; [old removeFromSuperview]; }
+        for (size_t i=0;i<snapshot.items.size();++i) {
+            const auto& item=snapshot.items[i];
+            DXEPersonaTab* button=[DXEPersonaTab buttonWithType:UIButtonTypeSystem];
+            button.generation=snapshot.generation; button.itemIndex=i;
+            button.enabled=item.enabled;
+            NSString* label=[[NSString alloc] initWithBytes:item.label.data() length:item.label.size() encoding:NSUTF8StringEncoding];
+            [button setTitle:label ?: @"?" forState:UIControlStateNormal];
+            button.titleLabel.font=[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+            [button setTitleColor:[UIColor colorWithRed:.94 green:.84 blue:.50 alpha:1] forState:UIControlStateNormal];
+            [button setTitleColor:[UIColor colorWithWhite:.55 alpha:1] forState:UIControlStateDisabled];
+            button.contentEdgeInsets=UIEdgeInsetsMake(0,12,0,12);
+            button.layer.cornerRadius=5; button.layer.borderWidth=1;
+            button.layer.borderColor=[UIColor colorWithRed:.48 green:.42 blue:.25 alpha:1].CGColor;
+            [button.widthAnchor constraintGreaterThanOrEqualToConstant:72].active=YES;
+            [button addTarget:button action:@selector(activateTab) forControlEvents:UIControlEventTouchUpInside];
+            [row addArrangedSubview:button];
+        }
+        generation=snapshot.generation;
+    }
+    [window bringSubviewToFront:bar];
+}
 
 // Native-resolution comparison badge. Tap to select a render cap, not display Hz.
 @interface DXEFPSButton : UIButton
@@ -88,6 +153,7 @@ void DXEUpdateFPSOverlay(double fps, int width, int height, float scale) {
             if (window) break;
         }
         if (!window) return;
+        DXERefreshPersonaNav(window);
         static DXEFPSButton* badge = nil;
         if (!badge || badge.window != window) {
             [badge removeFromSuperview];
@@ -101,10 +167,11 @@ void DXEUpdateFPSOverlay(double fps, int width, int height, float scale) {
             [badge addTarget:badge action:@selector(toggleCap) forControlEvents:UIControlEventTouchUpInside];
             [badge addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:badge action:@selector(longPressOptions:)]];
             [window addSubview:badge];
+            // Left gutter, below the health HUD: never cover the Persona tab strip.
             [NSLayoutConstraint activateConstraints:@[
-                [badge.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:112],
-                [badge.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:6],
-                [badge.widthAnchor constraintEqualToConstant:174],
+                [badge.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:6],
+                [badge.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:108],
+                [badge.widthAnchor constraintEqualToConstant:170],
                 [badge.heightAnchor constraintEqualToConstant:44]
             ]];
         }

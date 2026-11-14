@@ -21,6 +21,11 @@ inline std::vector<Button>& CustomLayout(){static auto value=DefaultLayout(false
 inline std::string& LayoutFile(){static std::string path;return path;}
 inline std::atomic<bool>& Editing(){static std::atomic<bool> enabled{false};return enabled;}
 inline bool IsEditing(){return Editing();}
+inline void ClampEditedButton(Button& b,float aspect){
+ const float horizontal=b.r/std::max(1.0f,aspect);
+ b.x=std::clamp(b.x,horizontal,1.0f-horizontal);
+ b.y=std::clamp(b.y,b.r,1.0f-b.r);
+}
 inline void SaveLayout();
 inline void SetEditing(bool value){if(!value)SaveLayout();Editing()=value;}
 inline std::vector<Button> Layout(bool menu){return menu && !IsEditing()?DefaultLayout(true):CustomLayout();}
@@ -66,9 +71,9 @@ public:
   auto it=fingers.find(id);if(it==fingers.end())return;auto& f=it->second;
   if(IsEditing()){
    if(selected<0)return;auto& button=CustomLayout()[selected];
-   if(fingers.size()==1){button.x=std::clamp(button.x+x-f.x,.03f,.97f);button.y=std::clamp(button.y+y-f.y,.03f,.97f);}
+   if(fingers.size()==1){button.x=std::clamp(button.x+x-f.x,.03f,.97f);button.y=std::clamp(button.y+y-f.y,.03f,.97f);ClampEditedButton(button,aspect);}
    f.x=x;f.y=y;
-   if(fingers.size()==2 && pinchDistance>.005f){auto a=fingers.begin(),b=std::next(a);float xx=(a->second.x-b->second.x)*aspect,yy=a->second.y-b->second.y;button.r=std::clamp(pinchRadius*std::sqrt(xx*xx+yy*yy)/pinchDistance,.025f,.12f);}
+   if(fingers.size()==2 && pinchDistance>.005f){auto a=fingers.begin(),b=std::next(a);float xx=(a->second.x-b->second.x)*aspect,yy=a->second.y-b->second.y;button.r=std::clamp(pinchRadius*std::sqrt(xx*xx+yy*yy)/pinchDistance,.025f,.12f);ClampEditedButton(button,aspect);}
    return;
   }
   if(f.owner==-1){lx=std::clamp((x-f.x)*aspect/.14f,-1.0f,1.0f);ly=std::clamp((y-f.y)/.14f,-1.0f,1.0f);float length=std::sqrt(lx*lx+ly*ly);if(length>1){lx/=length;ly/=length;}}

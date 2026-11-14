@@ -11,6 +11,14 @@ int main(){
  for(bool pressed:s.buttons)assert(!pressed);
  s.Up(2);s.Up(1);SetEditing(false);s.SyncEditor();assert(s.fingers.empty());
  CustomLayout()=DefaultLayout(false);
+ SetEditing(true);s.SyncEditor();auto before=CustomLayout();
+ auto crouch=CustomLayout()[3];s.Down(11,crouch.x,crouch.y,2);
+ s.Move(11,1.0f,1.0f,2,956,440);
+ assert(CustomLayout()[3].x+CustomLayout()[3].r/2<=1.0001f);
+ assert(CustomLayout()[3].y+CustomLayout()[3].r<=1.0001f);
+ for(size_t i=0;i<before.size();++i)if(i!=3){assert(CustomLayout()[i].x==before[i].x);assert(CustomLayout()[i].r==before[i].r);}
+ s.Up(11);SetEditing(false);s.SyncEditor();
+ CustomLayout()=DefaultLayout(false);
  s.Down(3,.5f,.8f,2);s.Move(3,.6f,.8f,2,956,440);assert(s.dx>0);s.Up(3);
  return 0;
 }

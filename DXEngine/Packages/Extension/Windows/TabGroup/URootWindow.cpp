@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <chrono>
 #include "URootWindow.h"
+#include "UClipWindow.h"
+#include "Utils/IOSMenuSwipe.h"
+#include "Utils/IOSPersonaNav.h"
+#include "Packages/Extension/Windows/Text/UButtonWindow.h"
 #include "Utils/Logger.h"
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/Resources/USound.h"
@@ -244,7 +248,33 @@ void URootWindow::WindowReady()
 // windows' next tick, a frame on, their places laid out by then.
 void URootWindow::Tick(float timeElapsed)
 {
-	SeedFocus();
+ SeedFocus();
+#ifdef DXE_IOS
+ std::vector<UButtonWindow*> buttons;
+ if(IsMouseGrabbed()){
+  std::function<void(UWindow*,bool)> visit=[&](UWindow* w,bool nav){
+   if(w->Destroyed || !w->bIsVisible())return;
+   nav=nav || w->IsA("PersonaNavBarWindow") || w->IsA("PersonaNavBarBaseWindow");
+   if(nav && w->IsA("ButtonWindow")){
+    auto* button=static_cast<UButtonWindow*>(w);
+    if(!button->GetText().empty())buttons.push_back(button);
+   }
+   for(auto* child=w->firstChild();child;child=child->nextSibling())visit(child,nav);
+  };visit(this,false);
+ }
+ std::stable_sort(buttons.begin(),buttons.end(),[&](UWindow* a,UWindow* b){
+  float ax,ay,bx,by;ConvertCoordinates(a,0,0,this,ax,ay);ConvertCoordinates(b,0,0,this,bx,by);
+  return std::abs(ay-by)>1?ay<by:ax<bx;
+ });
+ std::vector<IOSPersonaNav::Item> items;
+ for(auto* button:buttons)items.push_back({reinterpret_cast<uintptr_t>(button),ScriptToUTF8(button->GetText()),button->IsSensitive(true)});
+ IOSPersonaNav::Publish(items);
+ const int selected=IOSPersonaNav::Take();
+ if(selected>=0 && selected<(int)buttons.size()){
+  auto* button=buttons[selected];
+  if(!button->Destroyed && button->IsShown() && button->IsSensitive(true))button->ActivateButton(IK_LeftMouse);
+ }
+#endif
 }
 
 // The root asks its script of a child's request, where every other tab group
@@ -599,18 +629,59 @@ bool URootWindow::HandleMobileTouch(float x,float y,int phase)
   }
   return false;
  }
- if(!IsMouseGrabbed()) {MobilePointerDown=false;return phase!=0;}
+ if(!IsMouseGrabbed()) {if(MobilePointerDown)MarkKey(IK_LeftMouse,false);MobilePointerDown=false;MobileScrollClip=nullptr;MobileScrolling=false;return phase!=0;}
  if(phase==3){
   // Release outside the window: cancellation must not click a choice.
   MouseX()=-10000;MouseY()=-10000;
   if(MobilePointerDown)HandleButton(IK_LeftMouse,false);
-  MobilePointerDown=false;return true;
+  MobilePointerDown=false;MobileScrollClip=nullptr;MobileScrolling=false;return true;
  }
  if(bMouseMoveLocked() || bMouseButtonLocked()){
-  if(phase>=2){MarkKey(IK_LeftMouse,false);MobilePointerDown=false;}
+  if(phase>=2){MarkKey(IK_LeftMouse,false);MobilePointerDown=false;MobileScrollClip=nullptr;MobileScrolling=false;}
   return true;
  }
  SetRootCursorPos(px,py);
+ const double now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+ if(phase==0){
+  MobileScrollClip=nullptr;MobileScrolling=false;MobileScrollRemainder=0;
+  MobileStartX=px;MobileStartY=MobileLastY=py;MobileTouchStarted=now;
+  float rx=0,ry=0;
+  // Only scrolling content owns a swipe. Inventory item dragging, sliders,
+  // maps and ordinary buttons keep their original pointer path.
+  for(auto* w=GetCursorFocus(rx,ry);w;w=w->parentOwner()){
+   if(w->IsA("ButtonWindow") || w->IsA("ScaleWindow") || w->IsA("InventoryItemButton"))break;
+   if(w->IsA("ClipWindow")){
+    auto* clip=static_cast<UClipWindow*>(w);
+    if(!clip->bForceChildHeight() && clip->childVSize()>clip->areaVSize())MobileScrollClip=clip;
+    break;
+   }
+  }
+  if(MobileScrollClip)return true; // defer click until tap or intentional hold-drag
+ }
+ if(MobileScrollClip){
+  if(MobileScrollClip->Destroyed || !MobileScrollClip->IsShown()){MobileScrollClip=nullptr;MobileScrolling=false;return true;}
+  if(phase==1){
+   const auto motion=IOSMenuSwipe::Classify(px-MobileStartX,py-MobileStartY,now-MobileTouchStarted);
+   if(!MobileScrolling && motion!=IOSMenuSwipe::Motion::Pending){
+    if(motion==IOSMenuSwipe::Motion::Drag){
+     SetRootCursorPos(MobileStartX,MobileStartY);MobilePointerDown=true;HandleButton(IK_LeftMouse,true);
+     MobileScrollClip=nullptr;SetRootCursorPos(px,py);return true;
+    }
+    MobileScrolling=true;
+   }
+   if(MobileScrolling){
+    const int steps=IOSMenuSwipe::TakeSteps(MobileLastY,py,MobileScrollClip->vMult(),MobileScrollRemainder);
+    if(steps){auto* clip=MobileScrollClip;clip->SetChildPosition(clip->childH(),std::clamp(clip->childV()+steps,0,std::max(0,clip->childVSize()-clip->areaVSize())));}
+    MobileLastY=py;
+   }
+   return true;
+  }
+  if(phase==2){
+   const bool tap=!MobileScrolling;MobileScrollClip=nullptr;MobileScrolling=false;
+   if(tap){HandleButton(IK_LeftMouse,true);HandleButton(IK_LeftMouse,false);}
+   return true;
+  }
+ }
  if(phase==0){MobilePointerDown=true;HandleButton(IK_LeftMouse,true);}
  else if(phase==2){if(MobilePointerDown)HandleButton(IK_LeftMouse,false);MobilePointerDown=false;}
  return true;

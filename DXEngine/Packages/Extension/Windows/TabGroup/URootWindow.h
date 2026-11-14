@@ -2,6 +2,7 @@
 
 #include "UModalWindow.h"
 
+class UClipWindow;
 class UTexture;
 class Package;
 
@@ -41,6 +42,10 @@ public:
 	bool HandleMobileTouch(float x,float y,int phase);
 	int MobileBeltKey = 0;
 	bool MobilePointerDown = false;
+ UClipWindow* MobileScrollClip = nullptr;
+ bool MobileScrolling = false;
+ float MobileStartX=0, MobileStartY=0, MobileScrollRemainder=0, MobileLastY=0;
+ double MobileTouchStarted=0;
 	bool OnWindowMouseDown(const Point& pos, EInputKey key);
 	bool OnWindowMouseDoubleclick(const Point& pos, EInputKey key);
 	bool OnWindowMouseUp(const Point& pos, EInputKey key);
