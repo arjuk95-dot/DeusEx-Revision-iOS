@@ -16,31 +16,17 @@ class FramePacing(unittest.TestCase):
   s=(ROOT/"DXEngine/Render/RenderSubsystem.cpp").read_text()
   self.assertNotIn("renderedFPS",s)
   self.assertIn("DXEUpdateMobileUI",s)
- def test_native_selector_and_independent_persistence(self):
+ def test_fixed_native_policy_and_no_extra_options(self):
   s=(ROOT/"ports/ios/MainIOS.mm").read_text()
-  for fragment in ('@selector(toggleCap)', 'UIControlEventTouchUpInside', 'DXE.Mobile.RenderFPSCap', 'safeAreaLayoutGuide', '@"Options"', '@[@60, @120]'):
-   self.assertIn(fragment,s)
-  self.assertNotIn('setObject:settings',s)
+  self.assertIn('settings.Performance.RenderScale = 1.f;',s)
+  for old in ('DXEOptionsButton', 'DXEChooseLaunchScale', 'RenderFPSCap', 'RenderScaleChoice', '@"Options"', 'Rendering options'):
+   self.assertNotIn(old,s)
+  self.assertIn('done.hidden = !IOSTouch::IsEditing()',s)
+  self.assertIn('finishEditing',s)
+  engine=(ROOT/"DXEngine/Engine.cpp").read_text()
+  self.assertNotIn('TakeScaleRequest()',engine)
 
- def test_resolution_changes_use_engine_mailbox(self):
-  ui=(ROOT/"ports/ios/MainIOS.mm").read_text()
-  self.assertIn("@selector(longPressOptions:)",ui)
-  for choice in ("Resolution 0.5x", "Resolution 0.67x", "Resolution 1x"):
-   self.assertIn(choice,ui)
-  self.assertIn("IOSFramePacing::ValidScaleChoice(savedScaleChoice)",ui)
-  s=(ROOT/"DXEngine/Engine.cpp").read_text()
-  start=s.index("void Engine::TickWindow()")
-  tick=s[start:s.index("void Engine::OnWindowPaint()",start)]
-  self.assertLess(tick.index("TakeScaleRequest()"),tick.index("GameWindow::ProcessEvents()"))
-  self.assertIn("viewport->SetViewportRect",tick)
-  self.assertIn("dxRootWindow->ResizeRoot()",tick)
-  vk=(ROOT/"DXEngine/RenderDevice/Vulkan/VulkanRenderDevice.cpp").read_text()
-  lock=vk[vk.index("void VulkanRenderDevice::Lock("):]
-  self.assertLess(lock.index("Commands->WaitForFrame()"),lock.index("Textures->Scene.reset()"))
-
- def test_scale_prompt_precedes_engine_launch(self):
-  s=(ROOT/"ports/ios/MainIOS.mm").read_text()
-  self.assertLess(s.index("settings.Performance.RenderScale = DXEChooseLaunchScale"),s.index("return app.main"))
-  self.assertIn('const int choices[] = {4,3,2}',s)
-  self.assertIn('while (!chosen)',s)
-  self.assertIn('runMode:NSDefaultRunLoopMode',s)
+ def test_source_provenance_packaged(self):
+  s=(ROOT/'ports/ios/build.sh').read_text()
+  self.assertIn("info['DXESourceCommit'] = sys.argv[2]",s)
+  self.assertIn('rev-parse HEAD',s)

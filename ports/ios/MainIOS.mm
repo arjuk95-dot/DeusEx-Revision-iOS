@@ -80,62 +80,13 @@ static void DXERefreshPersonaNav(UIWindow* window) {
     [window bringSubviewToFront:bar];
 }
 
-// Quiet entry point for ordinary render and control preferences, not telemetry.
-@interface DXEOptionsButton : UIButton
-- (void)showOptions;
-- (void)longPressOptions:(UILongPressGestureRecognizer*)gesture;
-- (void)toggleCap;
-- (void)refreshTitle;
+// The existing inventory icon's hold enters the editor. This button exists
+// only while editing, so gameplay has no additional preferences overlay.
+@interface DXEEditingDone : UIButton
+- (void)finishEditing;
 @end
-@implementation DXEOptionsButton
-- (void)toggleCap {
-    if (IOSTouch::IsEditing()) { IOSTouch::SetEditing(false); [self refreshTitle]; }
-    else [self showOptions];
-}
-- (void)longPressOptions:(UILongPressGestureRecognizer*)gesture {
-    if (gesture.state == UIGestureRecognizerStateBegan) [self showOptions];
-}
-- (void)showOptions {
-    UIViewController* host = self.window.rootViewController;
-    while (host.presentedViewController) host = host.presentedViewController;
-    if (!host || [host isKindOfClass:UIAlertController.class]) return;
-    UIAlertController* menu = [UIAlertController alertControllerWithTitle:@"Rendering options"
-        message:@"Choose a frame limit, render scale, or edit your controls. VSync remains off."
-        preferredStyle:UIAlertControllerStyleActionSheet];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Edit controls" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-        IOSTouch::SetEditing(true);
-        [self refreshTitle];
-    }]];
-    for (NSNumber* value in @[@60, @120]) {
-        const int cap = value.intValue;
-        NSString* label = [NSString stringWithFormat:@"%d FPS cap%@", cap, cap == IOSFramePacing::Cap() ? @" (selected)" : @""];
-        [menu addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-            IOSFramePacing::SetCap(cap);
-            [[NSUserDefaults standardUserDefaults] setInteger:cap forKey:@"DXE.Mobile.RenderFPSCap"];
-            [self refreshTitle];
-        }]];
-    }
-    NSArray<NSString*>* labels = @[@"Resolution 0.5x - performance", @"Resolution 0.67x - balanced", @"Resolution 1x - full native"];
-    for (int choice=2; choice<=4; ++choice) {
-        [menu addAction:[UIAlertAction actionWithTitle:labels[choice-2] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-            IOSFramePacing::RequestScale(choice);
-            [[NSUserDefaults standardUserDefaults] setInteger:choice forKey:@"DXE.Mobile.RenderScaleChoice"];
-        }]];
-    }
-    [menu addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    menu.popoverPresentationController.sourceView = self;
-    menu.popoverPresentationController.sourceRect = self.bounds;
-    [host presentViewController:menu animated:YES completion:nil];
-}
-- (void)refreshTitle {
-    if (IOSTouch::IsEditing()) {
-        [self setTitle:@"Done" forState:UIControlStateNormal];
-        self.accessibilityLabel = @"Done editing. Save controls.";
-        return;
-    }
-    [self setTitle:@"Options" forState:UIControlStateNormal];
-    self.accessibilityLabel = @"Rendering and control options";
-}
+@implementation DXEEditingDone
+- (void)finishEditing { IOSTouch::SetEditing(false); self.hidden=YES; }
 @end
 void DXEUpdateMobileUI(int width, int height, float scale) {
     // Normal UI lifecycle refresh. Caller bounds frequency; no frame counter,
@@ -151,30 +102,26 @@ void DXEUpdateMobileUI(int width, int height, float scale) {
         }
         if (!window) return;
         DXERefreshPersonaNav(window);
-        static DXEOptionsButton* badge = nil;
-        if (!badge || badge.window != window) {
-            [badge removeFromSuperview];
-            badge = [[DXEOptionsButton alloc] initWithFrame:CGRectZero];
-            badge.translatesAutoresizingMaskIntoConstraints = NO;
-            badge.backgroundColor = [UIColor colorWithWhite:0.04 alpha:0.35];
-            badge.layer.cornerRadius = 7;
-            badge.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-            badge.titleLabel.numberOfLines = 1;
-            [badge setTitleColor:[UIColor colorWithWhite:.85 alpha:1] forState:UIControlStateNormal];
-            badge.titleLabel.textAlignment = NSTextAlignmentCenter;
-            [badge addTarget:badge action:@selector(toggleCap) forControlEvents:UIControlEventTouchUpInside];
-            [badge addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:badge action:@selector(longPressOptions:)]];
-            [window addSubview:badge];
-            // Left gutter, below the health HUD: never cover the Persona tab strip.
+        static DXEEditingDone* done = nil;
+        if (!done || done.window != window) {
+            [done removeFromSuperview];
+            done = [DXEEditingDone buttonWithType:UIButtonTypeSystem];
+            done.translatesAutoresizingMaskIntoConstraints = NO;
+            done.backgroundColor = [UIColor colorWithWhite:.04 alpha:.8];
+            done.layer.cornerRadius = 7;
+            [done setTitle:@"Done" forState:UIControlStateNormal];
+            done.accessibilityLabel = @"Save control layout and finish editing";
+            [done addTarget:done action:@selector(finishEditing) forControlEvents:UIControlEventTouchUpInside];
+            [window addSubview:done];
             [NSLayoutConstraint activateConstraints:@[
-                [badge.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:6],
-                [badge.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:108],
-                [badge.widthAnchor constraintEqualToConstant:72],
-                [badge.heightAnchor constraintEqualToConstant:44]
+                [done.leadingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.leadingAnchor constant:6],
+                [done.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:56],
+                [done.widthAnchor constraintEqualToConstant:72],
+                [done.heightAnchor constraintEqualToConstant:44]
             ]];
         }
-        [badge refreshTitle];
-        [window bringSubviewToFront:badge];
+        done.hidden = !IOSTouch::IsEditing();
+        if (!done.hidden) [window bringSubviewToFront:done];
     });
 }
 
@@ -187,53 +134,6 @@ void DXEMobileHaptic() {
         if (!feedback) feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
         [feedback impactOccurredWithIntensity:.55];
     });
-}
-
-// Choose before the game creates its renderer. No GPU work is running while
-// this native launch prompt pumps UIKit events; cancel/background never mutates
-// the game's INI or saves. A selection persists only in the port's own defaults.
-static float DXEChooseLaunchScale(float current)
-{
-    __block float selected = current;
-    void (^choose)(void) = ^{
-        UIWindow* previous = nil;
-        UIWindowScene* activeScene = nil;
-        for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-            if (![scene isKindOfClass:UIWindowScene.class]) continue;
-            if (scene.activationState == UISceneActivationStateForegroundActive) {
-                activeScene = (UIWindowScene*)scene;
-                for (UIWindow* candidate in activeScene.windows) if (candidate.isKeyWindow) previous = candidate;
-                break;
-            }
-        }
-        UIWindow* promptWindow = activeScene ? [[UIWindow alloc] initWithWindowScene:activeScene] : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-        UIViewController* host = [[UIViewController alloc] init];
-        host.view.backgroundColor = UIColor.blackColor;
-        promptWindow.rootViewController = host;
-        [promptWindow makeKeyAndVisible];
-        __block BOOL chosen = NO;
-        UIAlertController* prompt = [UIAlertController alertControllerWithTitle:@"Deus Ex render scale"
-            message:@"Choose scene resolution for this launch. 1x is sharpest; 0.67x and 0.5x reduce GPU load. VSync remains off."
-            preferredStyle:UIAlertControllerStyleAlert];
-        NSArray<NSString*>* titles = @[@"1x - full resolution", @"0.67x - balanced", @"0.5x - performance"];
-        const int choices[] = {4,3,2};
-        for (int i=0;i<3;++i) {
-            const int choice = choices[i];
-            [prompt addAction:[UIAlertAction actionWithTitle:titles[i] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
-                selected = IOSFramePacing::ScaleForChoice(choice);
-                [[NSUserDefaults standardUserDefaults] setInteger:choice forKey:@"DXE.Mobile.RenderScaleChoice"];
-                chosen = YES;
-            }]];
-        }
-        [host presentViewController:prompt animated:NO completion:nil];
-        while (!chosen) [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-        [host dismissViewControllerAnimated:NO completion:nil];
-        promptWindow.hidden = YES;
-        if (previous) [previous makeKeyWindow];
-    };
-    if (NSThread.isMainThread) choose();
-    else dispatch_sync(dispatch_get_main_queue(), choose);
-    return selected;
 }
 
 static int RunIOSGame()
@@ -265,8 +165,6 @@ static int RunIOSGame()
                 if (value != "False" && value != "false" && value != "FALSE" && value != "0")
                     throw std::runtime_error("This build uses original tracker music. Prepare the private profile with --original-music before launch.");
             }
-            const NSInteger savedCap = [[NSUserDefaults standardUserDefaults] integerForKey:@"DXE.Mobile.RenderFPSCap"];
-            IOSFramePacing::SetCap((int)savedCap); // absent/invalid defaults to 60
             SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
             SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
             SDL_SetHint(SDL_HINT_RENDER_DRIVER, "metal");
@@ -303,14 +201,10 @@ static int RunIOSGame()
                 std::fprintf(stderr, "iOS renderer: explicitly selected Software recovery mode\n");
             }
             settings.RenderDevice.TypeNamed = true;
-            // Read optional mobile preferences; never rewrite the user's profile.
-            const auto scale=userProfile.GetValue("DXEngine.iOS", "RenderScale");
-            settings.Performance.RenderScale = MobilePresentation::Number(scale.c_str(), 1.f/3.f, 0.25f, 1.f);
-            const int savedScaleChoice = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@"DXE.Mobile.RenderScaleChoice"];
-            // No saved selection: retain the actual profile/default scale unchanged.
-            if (IOSFramePacing::ValidScaleChoice(savedScaleChoice))
-                settings.Performance.RenderScale = IOSFramePacing::ScaleForChoice(savedScaleChoice);
-            settings.Performance.RenderScale = DXEChooseLaunchScale(settings.Performance.RenderScale);
+            // Owner-selected policy: always full native resolution at 60 FPS.
+            // Old render preferences remain on disk but cannot lower resolution
+            // or restore a 120 FPS cap. Game profiles and saves are untouched.
+            settings.Performance.RenderScale = 1.f;
             const auto look=userProfile.GetValue("DXEngine.iOS", "TouchLookGain");
             const float lookGain=MobilePresentation::Number(look.c_str(), 3.f, 0.25f, 8.f);
             setenv("DXE_IOS_TOUCH_LOOK_GAIN", std::to_string(lookGain).c_str(), 1);

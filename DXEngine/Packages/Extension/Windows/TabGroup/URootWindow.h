@@ -41,9 +41,10 @@ public:
 	UWindow* GetCursorFocus(float& relativeX, float& relativeY);
 	bool OnWindowMouseMove(const Point& pos);
 	bool HandleMobileTouch(float x,float y,int phase);
-	int MobileBeltKey = 0;
+	int MobileBeltSlot = -1;
  IOSHUDHold::Hold MobileHUDHold;
  std::vector<UWindow*> MobileHUDSlots;
+ UWindow* MobileHUDKeyring=nullptr;
  UObject* MobileHeldItem=nullptr;
  UObject* MobileHeldPlayer=nullptr;
  bool MobileDuckHeld=false;

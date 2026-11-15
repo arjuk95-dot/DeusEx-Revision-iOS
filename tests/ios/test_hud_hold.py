@@ -11,7 +11,11 @@ class HUDHold(unittest.TestCase):
    subprocess.run([str(exe)],check=True)
  def test_actual_state_and_actions(self):
   s=(ROOT/'DXEngine/Packages/Extension/Windows/TabGroup/URootWindow.cpp').read_text()
-  for t in ('GetProperty("Item")','MobileHeldItem==player->Weapon()','"ReloadWeapon"','"ShowGoalsWindow"','"ShowMainMenu"','player->bToggleCrouch()','DXEMobileHaptic()','MobileHUDSlots.back()'):
+  for t in ('GetProperty("Item")','MobileHeldItem==player->Weapon()','"ReloadWeapon"','"ShowGoalsWindow"','"ShowMainMenu"','player->bToggleCrouch()','DXEMobileHaptic()','MobileHUDKeyring','"NanoKeyRing"','GetProperty("objectNum")','"ActivateBelt"','ExpressionValue::IntValue(MobileBeltSlot)'):
    self.assertIn(t,s)
   self.assertIn('const bool tap=MobileHUDHold.Tap()',s)
   self.assertIn('MobileHUDHold.threshold>0',s)
+  self.assertNotIn('MobileHUDSlots.size()==10',s)
+  self.assertNotIn('MobileHUDSlots.back()',s)
+  self.assertIn('*number<12',s)
+  self.assertIn('button.id!=6 && button.id!=3 && button.id!=4',s)

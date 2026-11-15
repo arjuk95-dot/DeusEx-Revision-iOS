@@ -50,5 +50,14 @@ cp "$prefix/SDL/LICENSE.txt" "$app/Licenses/SDL3.txt"
 if [[ -n "${DXE_APP_ICON:-}" ]]; then
     python3 "$root/ports/ios/compile_icon.py" "$DXE_APP_ICON" "$app" --minimum-os 15.0
 fi
+# Embed exact source provenance for future installed-build diagnosis.
+python3 - "$app/Info.plist" "$(git -C "$root" rev-parse HEAD)" <<'PY'
+import pathlib, plistlib, sys
+path = pathlib.Path(sys.argv[1])
+info = plistlib.loads(path.read_bytes())
+info['DXESourceCommit'] = sys.argv[2]
+info['DXERenderPolicy'] = '60 FPS / full native resolution'
+path.write_bytes(plistlib.dumps(info))
+PY
 python3 "$root/ports/ios/package_ipa.py" "$app" \
     "$root/dist/DXEngine-iOS-bringup-unsigned.ipa"

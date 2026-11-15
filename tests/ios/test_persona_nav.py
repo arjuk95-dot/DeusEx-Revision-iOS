@@ -11,6 +11,6 @@ class PersonaNavigation(unittest.TestCase):
    subprocess.run([str(exe)],check=True)
  def test_native_targets_and_badge_clearance(self):
   s=(ROOT/'ports/ios/MainIOS.mm').read_text()
-  for text in ('IOSPersonaNav::Read()', 'IOSPersonaNav::Request(self.generation,self.itemIndex)', 'snapshot.items.empty() || IOSTouch::IsEditing()', 'constraintEqualToConstant:44', 'systemFontOfSize:16', 'safeAreaLayoutGuide.topAnchor constant:108'):
+  for text in ('IOSPersonaNav::Read()', 'IOSPersonaNav::Request(self.generation,self.itemIndex)', 'snapshot.items.empty() || IOSTouch::IsEditing()', 'constraintEqualToConstant:44', 'systemFontOfSize:16', 'done.hidden = !IOSTouch::IsEditing()'):
    self.assertIn(text,s)
   self.assertNotIn('ActivateButton(',s) # engine objects never touched on UIKit thread

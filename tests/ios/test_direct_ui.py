@@ -8,7 +8,8 @@ class DirectUITests(unittest.TestCase):
   self.assertIn('y*height/scale-UsedY',s)
   self.assertIn('SetRootCursorPos(px,py)',s)
   self.assertIn('HUDObjectSlot',s)
-  self.assertIn('MobileHUDSlots.size()==10',s)
+  self.assertIn('"HUDObjectBelt"',s)
+  self.assertIn('"ActivateBelt"',s)
  def test_contact_ownership_and_cancel(self):
   s=(ROOT/'DXWidgets/src/window/sdl3/sdl3_display_window.cpp').read_text()
   self.assertIn('DirectTouchActive && e.fingerID==DirectTouchFinger',s)

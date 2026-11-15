@@ -35,7 +35,7 @@ jobs:
           /tmp/touch-glyphs
           clang++ -std=c++17 tests/ios/mobile_presentation.cpp -o /tmp/mobile-presentation
           /tmp/mobile-presentation
-          for suite in test_hud_hold test_touch_editor test_direct_ui test_frame_pacing test_gpu_timing test_menu_swipe test_persona_nav; do
+          for suite in test_hud_hold test_touch_editor test_direct_ui test_frame_pacing test_menu_swipe test_persona_nav test_entrypoint test_packaging; do
             python3 -m unittest discover -s tests/ios -p "${suite}.py" -v
           done
       - name: Compile iPhone device app

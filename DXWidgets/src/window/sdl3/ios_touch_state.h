@@ -33,7 +33,9 @@ inline void SetEditing(bool value){if(!value)SaveLayout();Editing()=value;}
 inline std::vector<Button> Layout(bool menu){
  if(menu && !IsEditing())return DefaultLayout(true);
  auto result=CustomLayout();
- if(HudBeltReady())result.erase(std::remove_if(result.begin(),result.end(),[](const Button& b){return b.id==9||b.id==10||b.id==8||(!IsEditing()&&b.id==3);}),result.end());
+ // These actions belong to the game's hotbar, including during splash/loading.
+ // Keep saved records intact so every remaining control retains its placement.
+ result.erase(std::remove_if(result.begin(),result.end(),[](const Button& b){return b.id==9||b.id==10||b.id==8;}),result.end());
  return result;
 }
 inline void ConfigureLayoutFile(const std::string& path){
@@ -61,7 +63,7 @@ public:
   if(IsEditing()){
    if(fingers.size()>=2)return;
    if(fingers.empty()){
-    selected=-1;for(size_t i=0;i<CustomLayout().size();++i){const auto& b=CustomLayout()[i];if(HudBeltReady()&&(b.id==9||b.id==10||b.id==8))continue;float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){selected=(int)i;break;}}
+    selected=-1;for(size_t i=0;i<CustomLayout().size();++i){const auto& b=CustomLayout()[i];if(b.id==9||b.id==10||b.id==8)continue;float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){selected=(int)i;break;}}
    }
    if(selected<0)return;
    fingers.emplace(id,Contact{-3,x,y});
@@ -69,7 +71,7 @@ public:
    return;
   }
   if(fingers.count(id))return;int owner=-2;
-  for(const auto& b:Layout(menu)){float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){owner=b.id;break;}}
+  for(const auto& b:Layout(menu)){float xx=(x-b.x)*aspect,yy=y-b.y;if(xx*xx+yy*yy<=b.r*b.r){owner=(!menu&&(b.id==3||b.id==4||b.id==6))?-4:b.id;break;}}
   if(owner==-2 && x<.42f && y>.35f){bool occupied=false;for(auto& f:fingers)if(f.second.owner==-1)occupied=true;if(!occupied)owner=-1;}
   fingers.emplace(id,Contact{owner,x,y});if(owner>=0)pressed[owner]=true;Recompute();
  }

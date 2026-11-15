@@ -3691,17 +3691,7 @@ void Engine::CloseWindow()
 
 void Engine::TickWindow()
 {
-#ifdef DXE_IOS
-    // UIKit only queues a choice; engine-owned settings and geometry change here,
-    // before processing input, never from a UI callback during a frame.
-    if (const int choice = IOSFramePacing::TakeScaleRequest()) {
-        LauncherSettings::Get().Performance.RenderScale = IOSFramePacing::ScaleForChoice(choice);
-        if (window && viewport) {
-            viewport->SetViewportRect(0, 0, window->GetPixelWidth(), window->GetPixelHeight());
-            if (dxRootWindow) dxRootWindow->ResizeRoot();
-        }
-    }
-#endif
+
 
 	if (window)
 	{
